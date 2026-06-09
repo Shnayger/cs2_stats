@@ -317,13 +317,13 @@
         }
 
         function finish() {
-            const data = {
-                match_id: matchId,
-                deaths: deaths
-            };
-            tg.sendData(JSON.stringify(data));
-            tg.close();
-        }
+    const data = {
+        match_id: matchId,
+        deaths: deaths
+    };
+    tg.sendData(JSON.stringify(data));
+    tg.close();
+}
 
         addBtn.addEventListener('click', addDeath);
         finishBtn.addEventListener('click', finish);
