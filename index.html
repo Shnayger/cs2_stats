@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
@@ -177,6 +177,31 @@
             border-top: 1px solid var(--tg-theme-hint-color);
         }
 
+        .logs {
+            background: var(--tg-theme-bg-color);
+            border-radius: 12px;
+            padding: 12px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+
+        .log-entry {
+            padding: 4px 0;
+            border-bottom: 1px solid var(--tg-theme-hint-color);
+            word-break: break-all;
+        }
+
+        .log-error {
+            color: #ff4444;
+        }
+
+        .log-success {
+            color: #44ff44;
+        }
+
         .hidden {
             display: none;
         }
@@ -186,11 +211,11 @@
     <div class="container">
         <div class="header">
             <h1>💀 Причины смертей</h1>
-            <div class="counter" id="counter">Смерть 1 / ?</div>
+            <div class="counter" id="counter">Смертей добавлено: 0</div>
         </div>
 
         <!-- Форма добавления смерти -->
-        <div class="card" id="formCard">
+        <div class="card">
             <div class="card-title">➕ Новая смерть</div>
             
             <label>Причина смерти:</label>
@@ -226,7 +251,7 @@
         </div>
 
         <!-- Список добавленных смертей -->
-        <div class="card" id="listCard">
+        <div class="card">
             <div class="card-title">📋 Список смертей</div>
             <div id="deathsList">
                 <div style="text-align: center; color: var(--tg-theme-hint-color); padding: 20px;">
@@ -236,6 +261,12 @@
             <div class="summary hidden" id="summary">
                 <strong>📊 Итого:</strong> <span id="totalCount">0</span> смертей
             </div>
+        </div>
+
+        <!-- Логи -->
+        <div class="card">
+            <div class="card-title">📋 Логи</div>
+            <div class="logs" id="logs"></div>
         </div>
     </div>
 
@@ -247,9 +278,25 @@
         tg.expand();
         tg.MainButton.hide();
 
+        function addLog(message, type = 'info') {
+            const logsDiv = document.getElementById('logs');
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry ${type === 'error' ? 'log-error' : type === 'success' ? 'log-success' : ''}`;
+            logEntry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logsDiv.appendChild(logEntry);
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+        }
+
         // Получаем match_id из данных
+        addLog('Инициализация WebApp...');
+        addLog(`tg.initDataUnsafe: ${JSON.stringify(tg.initDataUnsafe)}`);
+        
         if (tg.initDataUnsafe && tg.initDataUnsafe.start_param) {
             matchId = tg.initDataUnsafe.start_param;
+            addLog(`✅ Match ID получен: ${matchId}`);
+        } else {
+            addLog(`❌ Match ID НЕ ПОЛУЧЕН!`, 'error');
+            addLog(`start_param: ${tg.initDataUnsafe?.start_param}`, 'error');
         }
 
         const reasonSelect = document.getElementById('reasonSelect');
@@ -261,11 +308,9 @@
         const totalCountSpan = document.getElementById('totalCount');
 
         function updateUI() {
-            // Обновляем счётчик
             counterSpan.textContent = `Смертей добавлено: ${deaths.length}`;
             totalCountSpan.textContent = deaths.length;
 
-            // Обновляем список
             if (deaths.length === 0) {
                 deathsListDiv.innerHTML = '<div style="text-align: center; color: var(--tg-theme-hint-color); padding: 20px;">Пока нет добавленных смертей</div>';
                 summaryDiv.classList.add('hidden');
@@ -287,11 +332,11 @@
                 deathsListDiv.appendChild(deathDiv);
             });
 
-            // Добавляем обработчики удаления
             document.querySelectorAll('.delete-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     const index = parseInt(btn.dataset.index);
                     deaths.splice(index, 1);
+                    addLog(`Удалена смерть #${index + 1}`, 'info');
                     updateUI();
                 });
             });
@@ -306,33 +351,51 @@
                 violation: violation
             });
             
+            addLog(`➕ Добавлена смерть: ${reason} (нарушение: ${violation})`, 'success');
             updateUI();
             
-            // Сбрасываем форму (оставляем только violation на "нет")
             document.querySelector('input[value="нет"]').checked = true;
             
-            // Визуальная обратная связь
             addBtn.style.opacity = '0.7';
             setTimeout(() => { addBtn.style.opacity = '1'; }, 100);
         }
 
         function finish() {
-    const data = {
-        match_id: matchId,
-        deaths: deaths
-    };
-    tg.sendData(JSON.stringify(data));
-    tg.close();
-}
+            addLog(`📤 Отправка данных...`);
+            addLog(`Match ID: ${matchId}`);
+            addLog(`Количество смертей: ${deaths.length}`);
+            addLog(`Данные: ${JSON.stringify(deaths, null, 2)}`);
+            
+            if (!matchId) {
+                addLog(`❌ НЕЛЬЗЯ ОТПРАВИТЬ: match_id не получен!`, 'error');
+                return;
+            }
+            
+            const data = {
+                match_id: matchId,
+                deaths: deaths
+            };
+            
+            addLog(`📦 Отправляем JSON: ${JSON.stringify(data)}`);
+            
+            try {
+                tg.sendData(JSON.stringify(data));
+                addLog(`✅ Данные отправлены через tg.sendData()`, 'success');
+                addLog(`ℹ️ WebApp не закрыт, смотри логи бота`, 'info');
+            } catch (e) {
+                addLog(`❌ Ошибка отправки: ${e.message}`, 'error');
+            }
+        }
 
         addBtn.addEventListener('click', addDeath);
         finishBtn.addEventListener('click', finish);
 
-        // Если нажали MainButton (запасной вариант)
         tg.MainButton.setText("Завершить");
         tg.MainButton.onClick(finish);
         
         updateUI();
+        addLog(`✅ WebApp загружен и готов к работе`, 'success');
+        addLog(`ℹ️ Нажми "Завершить", чтобы отправить данные боту`, 'info');
     </script>
 </body>
 </html>
